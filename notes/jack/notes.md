@@ -561,3 +561,215 @@ Dato un sensore di solito ti danno anche una libreria (altrimenti usi Wire.h)
 In particolare il servo motor.
 È un motore a corrente alternata, richiede meno energia rispetto a uno a corrente continua (di solito questi ultimi si usano per fare giare delle ruote (?))
 
+> [!WARNING]
+> Il nostro sensore di temperatura non va bene perchè è digitale e lui vuole che ne usiamo uno analogico.
+
+### Sensore di distanza
+Il sensore che useremo noi per il radar funziona mandando un segnale sonoro (alte frequenze, non udibili) e contando il tempo di quando riceviamo l'echo.
+Infatti il suono rimbalza nell'oggetto in prossimità e torna al sensore che rileva l'onda riflessa.
+Il pin `trig` (input) serve a mandare un impulso per mandare il segnale acustico.
+Il pin `Echo` (output) è il segnale che manda indietro il dispositivo quando avverte il suono che torna indietro.
+Con il tempo che passa tra il segnale trig e il segnale echo calcoli la distanza dell'oggetto.
+Se il segnale impiega troppo tempo (o non torna) si assume che non ci sia niente in prossimità.
+
+> [!WARNING]
+> Se ho un oggetto che assorbe il suono quindi non viene rilevato.
+
+> [!WARNING]
+> La velocità del suono dipende anche dalla temperatura: più caldo = più veloce.
+> Bisonga tenere anche di questa per calcolare la distanza quindi.
+
+```cpp
+const float temperature = 20;
+const float vs = 331.45 + 0.62*temperature;
+
+float getDistance() {
+    /* Triggering stage: sending the impulse */
+    digitalWrite(SONAR_TRIG_PIN,LOW);
+    delayMicroseconds(3);
+    digitalWrite(SONAR_TRIG_PIN,HIGH);
+    delayMicroseconds(5);
+    digitalWrite(SONAR_TRIG_PIN,LOW); // abbiamo appena mandato un impulso di 5 microsecondi
+ 
+    /* Receiving the echo */
+    float tUS = pulseIn(SONAR_ECHO_PIN, HIGH);  //funzione base di Wiring Attenzione, e' una funzione bloccante! finchè non arriva l'impulso il programma aspetta...
+    if(tUS > 0){                                //potrebbe essere un problema se non c'è nessun oggetto, fortunatamente c'è un'altra versione di questa funzione che ha un timeout
+        float t = tUS / 1000.0 / 1000.0 / 2;    // è in microsecondi, dividendo per 1_000_000 arrivo ai secondi, dividendo per 2 invece conto solo il tempo che ci mette a tornare il segnale
+        float d = t*vs;                         // Qui calcolo la distanza usando la formula
+        return d;
+    } else {
+        return NO_OBJECTS;
+    }
+}
+
+void loop() {
+  float d = getDistance();
+  if (d >= 0) {
+    Serial.println(String(d) + " ");
+  }
+  delay(50);
+}
+```
+
+> [!WARNING]
+> Alcune misurazioni potrebbero essere completamente sbagliate o assurde (impossibili).
+> Forse non sarebbe male aggiungere un filtro.
+
+> [!NOTE]
+> Un oggetto a 4 metri di distanza impiegherebbe 0.024 secondi ad essere rilevato... non è poco, devi tenerlo a conto nel superloop
+> > [!WARNING]
+> > Quindi la funzione pulseIn() che è bloccante non va bene!
+
+### Sensore PIR (movimento)
+
+Serve per rilevare del movimento.
+Misura le onde (luce) infrarossi.
+La cupola di plastica serve a concentrare gli infrarossi su un unico punto, il sensore vero e proprio.
+
+È molto semplice, c'è un solo pin (oltre ai 2 di alimentazione) connesso ad arduino ed è HIGH quando c'è movimento (cambiamento negli infrarossi) oppure LOW quando non ce n'è.
+Può esserci bisogno di calibrarlo: ci sono due trimmers (sono potenziometri banalmente) che puoi calibrare.
+* Girandone uno cambi il tempo che ci mette a smettere di considerare il movimento quando la cosa che si stava movendo si ferma.
+* L'altro trimmer invece regola la sensibilità, quanto movimento serve per mettere il segnale ad HIGH.
+
+Ha due modalità:
+* L: sta sempre LOW e quando c'è movimento si mette a HIGH
+* H: sta sempre HIGH e quando c'è movimento si mette a LOW
+
+### Photoresistor
+
+È un sensore analogico.
+È sensibile alla luce, cambia il valore della resistenza in base ai candela.
+Più c'è luce più oppone resistenza agli elettroni.
+Il problema in questo caso è che anche quando è completamente buio il fotoresistore ha una resistenza mooolto grande.
+Anche in questo caso serve una resistenza per dividere il voltaggio...
+Poi usa le leggi di kirckhoff per spiegare perchè così funziona...
+In poche parole è un modo per fare leggere al pin un valore da 0 a 5 volt (vcc).
+
+### Temperature sensor
+
+Tmp36 o lm35.
+Hanno una polarità.
+Tmp36 (e lm35) ha 3 pin (2 per vcc e gnd). Il terzo pin serve a leggere il voltaggio (valore anlogico).
+Per tradurre il voltaggio in celsius dovresti vedere la documentazione, comunque c'è una formuletta.
+
+### Servo motor
+
+Non per velocità (potenza) ma per precisione (angolazione).
+Hai 2 pin per gnd e vcc e il terzo pin che serve a settare l'angolo.
+Per settare l'angolo si usa PWM, se un impulso dura 1ms allora si intende 0°, 2ms 180°, 1.5ms 90°.
+Comunque anche questo sarà nascosto nella libreria.
+> [!WARNING]
+> La libreria usa timerOne... quindi dopo non puoi usare timerOne per altro
+> Esiste anche la libreria servoTimerTwo che usa il timer due
+
+---
+
+# Lezione 22 Ottobre
+
+## OOP nei sistemi embedded!
+
+OOP è comodissimo per modellare direttamente il dominio che ci interessa.
+Hai al che fare con oggetti, cose del mondo reale, più che procedure pure lavori a un livello di astrazione più alto.
+
+Nel mondo dei microcontrollori l'OOP si applica alla grande.
+Pensa a tutti i componenti di input (sensori), output (led, ...)... **SONO OGGETTI**
+
+### Superloop
+Ma anche il comportamento del superloop puoi farlo con OOP?
+Il controller (il superloop) non è un oggetto vero e proprio. Il controller è un `AGENT` (fa cose, agisce, non è passivo).
+Un agent non è un semplice oggetto che ha i suoi metodi che puoi chiamare, è un'entità che ti permette di avviare delle `TASK`.
+Gli oggetti sono entità reattive: aspettano di ricevere una chiamata e poi fanno qualcosa, sono entità `PASSIVE`.
+Gli agenti sono entità `ATTIVE`!
+Nel nostro caso gli agenti hanno sensori per ottenere dati dall'ambiente e a seconda di questi dati agiscono in modi diversi.
+
+Quindi per il superloop useremo un approccio simile a quello del primo assignment con una final state machine.
+
+### Oggetti
+
+Useremo c++ (almeno le basi).
+Usa sempre le interfacce per modellare i comportamenti degli oggetti.
+
+#### Esempio led
+
+Come modellare un led con oop (è una luce (ecco perchè interfaccia light))
+![](./oopled.png)
+
+> [!NOTE]
+> C++ non ha l'idea di interfaccia...
+> Però come puoi vedere ti permette di creare classi completamente astratte.
+> Infatti la classe Light non ha implementazione (in pratica fa da interfaccia).
+> Devi mettere quell' "=0" per dire che è un metodo astratto.
+
+> [!NOTE]
+> Per il polimorfismo ogni oggetto deve avere una tabella.
+> Infatti se ci sono diversi tipi di Led che implementano diversamente il metodo switchOn() a runtime devo scegliere in base a che oggetto ho quale metodo invocare.
+> La keyword `virtual` serve a dire che mi aspetto che quel metodo venga implementato diversamente in classi di tipo Light (insieme a "=0").
+
+Per fare una implementazione della classe devi fare sia il .h che il .cpp (dove sta il codice "effettivo").
+Nel .h devi diver quali metodi/campi sono privati/public/protected (devono combaciare con quelli dell'interfaccia se lo specifica).
+
+In questo esempio si vede anche come fare i `costruttori`.
+
+> [!WARNING]
+> Se vedi in led.cpp si accede a pin con la sintessi freccia ("->").
+> In C++, come in c, sei TU a gestire la memoria!
+> La freccia ti ricorda in effetti che i campi sono tutti puntatori (anche i metodi lo sono).
+
+#### Button
+
+Nella implementazione base di ButtonImpl per implementare la funzione isPressed() si fa questo:
+```cpp
+bool ButtonImpl::isPressed(){
+    return digitalRead(pin) == HIGH;
+}
+```
+
+Come puoi notare, questa implementazione fa un po' cagare perchè è un banalissimo polling.
+In OOP esiste il pattern `OBSERVER` che serve proprio a fare questa implementazione sfruttando gli interrupt.
+BTW: Hai già visto il pattern observer in OOP quando nella GUI usavi `addEventListener`.
+
+Hai una sorgente di eventi, in questo caso il button.
+Crei un listener che chiama una funzione quando si verifica un evento.
+Quindi faresti una cosa del genere: button.addEventListener... lo vedremo più avanti.
+
+### Allocare oggetti in C++
+
+In java si fa solo usando la keyword `new` e gli oggetti sono allocati solo nell'heap (nello stack ho solo il pointer all'oggetto).
+In C++ invece puoi allocare anche in modo statico gli oggetti (ovviamente operazioni su oggetti statici sono più veloci/efficienti).
+Per farlo basta non usare la keyword new...
+Quando hai un oggetto nello stack puoi accedere ai suoi campi e funzioni con il ".", proprio come uno struct.
+Comunque non ci interessa così tanto sta roba, è solo per dire che C++ è stato pensato anche per la perfomance.
+> [!WARNING]
+> Visto che non hai garbage collector, se vuoi deallocare un oggetto devi farlo con la keyword `delete`.
+> Puoi implementare anche un `destructor`. Serve quando hai un oggetto che al suo interno ha altri oggetti.
+> Nel destructor fai la "free()" (il delete) anche gli oggetti interni.
+
+> [!NOTE]
+> Quando finisci la memoria di arduino e provi a creare un nuovo oggetto, semplicemente questo non viene creato.
+
+### Ereditarietà
+
+Se nell'esempio di prima del led volessi avere un led che (sfruttando PWM) può avere diverse intensità come potrei fare?
+Posso estendere l'oggetto Led (implementazione di Light) e allo stesso tempo implementare una nuova interfaccia che estende Light.
+Così riuso Led e implemento FadingLight.
+
+Quindi se fossi in java direi che sto estendendo Led e implementando FadingLight.
+Ma in c++ non esistono interfacce e quindi nemmeno implementazioni, sono estensioni.
+Quindi si dice che estendo ("ereditandolo") anche FadingLight (anche se non è una estensione vera e propria).
+
+#### Esempio smart light
+
+Mi serve un SmartLightController per gestire i sensori che serviranno alla mia smartLight.
+Ad esempio un sensore di movimento e di intensità luminosa (se la stanza ha le finestre aperte e fuori c'è il sole, non dovrebbe accendersi).
+
+### Namespace
+
+Sono praticamente i package in Java.
+
+### Templates
+
+Sono come i generics di Java.
+
+---
+
+## Final State Machines
