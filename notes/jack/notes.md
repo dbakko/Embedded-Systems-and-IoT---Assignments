@@ -772,4 +772,178 @@ Sono come i generics di Java.
 
 ---
 
+# Lezione 29 Ottobre
+
 ## Final State Machines
+
+Alziamo ancora il livello di astrazione.
+È un modo di modellare gli embedded systems.
+I `modelli` sono 
+
+Nei sistemi embedded utilizziamo modelli discreti. Descrivono cose che hanno valori discreti, non continui (infinitesimali).
+Abbiamo componenti con dinamiche discrete.
+Questo tipo di componenti può essere efficacemente modellato con le `state machines`.
+
+#### Esempio parking system
+
+Immagina di dovere modellare un sistema che conta il numero di macchine che entrano ed escono da un parcheggio in modo da tenere conto quante macchine sono presenti ad ogni momento.
+Si può modellare con 3 sottosistemi che interagiscono:
+* ArrivalDetector: genera un evento quando arriva una macchina
+* DepartureDetector: genera un evento quando esce una macchina
+* Counter: mantiene un contatore. Ogni volta che cambia genera un evento che aggiorna un display.
+
+Queste 3 componenti interagiscono con `segnali`.
+Il Counter Subsystem `reagisce` ad eventi di input e produce un evento di output.
+
+Gli eventi di input u (up (entra una macchina)) e d (down (esce una macchina)) possono essere modellate come funzioni:
+$u:\mathbb{R}\rightarrow\{absent, present\}$
+Ad ogni momento t, u(t) può essere present (in quel momento ci sono eventi) o absent (non c'è un evento in quel momento).
+
+Il segnale di output, può anch'esso essere rappresentato da una funzione:
+$c:\mathbb{R}\rightarrow\{absent\}\cup \mathbb{N}$
+Se non succede nulla allora restituisce absent. Se invece produce un evento, da in output un numero.
+
+> [!NOTE]
+> Un evento è ISTANTANEO, non hanno durata.
+
+### Reazioni (reactions)
+
+Quando accade un evento input il sistema reagisce (`event triggered`).
+Nell'esempio del parcheggio, il Counter subsystem reagisce quando u e d generano eventi di input (triggerano una reazione).
+Quando invece entrambi gli eventi di input sono absent, non avviene nessuna reazione.
+
+Come si modellano inputs e outpus, come si reagisce agli eventi?
+Il sistema deve `valutare` i segnali di input. Per farlo, i valori dei segnali di input sono memorizzati in variabili.
+Quindi ogni funzione (u, d e c nell'esempio) nel codice diventa una variabile che ad ogni momento può avere qualche valore (anche absent).
+Quando valuto l'input ad un tempo t, vado a "guardare dentro" la variabile u e d e vedo che valori contengono.
+
+### Stato
+
+Lo `stato` del sistema sono le condizioni in cui questo si trova in un qualsiasi momento t.
+L'idea chiave è che se conosco lo stato in cui si trova il sistema posso reagire in modi diversi agli input.\
+Ad ogni momento t, il sistema si trova in uno stato specifico (tra un insieme discreto di stati possibili).
+
+Con le FSM modelli un sistema con un insieme (finito) di stati in cui questo si può trovare.
+Il sistema parte da uno stato, le transizioni tra uno stato e l'altro avvengono quando sono soddisfatte delle condizioni, passando da uno stato all'altro eseguo un'azione.
+![FSM](./fsm.png)
+
+> [!NOTE]
+> Nell'esempio prima, serve creare un evento che modelli quando 1 macchina entra e un'altra esce contemporaneamente?
+> NO! gli eventi sono istantanei.
+
+### FSM Asincrone e Sincrone
+
+> [!IMPORTANT]
+> Ha detto che su questo c'è una domanda al 100% durante il colloquio!
+
+Sono 2 modi per implementare una FSM.
+
+Nei sistemi embedded hai 2 tipi di Final State Machines (catturano entrambe gli stessi comportamenti), la loro differenza sta nel quando si valutano le 'guardie':
+* FSM Sincrone (Time triggered):
+    Questa è la strada più sempliciotta, faccio check periodici (`polling`) delle guardie. Ogni tempo p guardo se ci sono eventi.
+* FSM Asincrone (Event triggered):
+    Appena viene generato un evento, questo triggera una reazione che a seconda dello stato in cui si trova verrà gestita in qualche modo.
+    Si fa con gli `interrupt`!
+
+### Ok ma quindi come si programmano ste robe
+
+Ovviamente non c'è un unico modo...
+Ad esempio si potrebbe fare una cosa del genere:
+
+```cpp
+// variabili globali usati dalla FSM
+int a0, b0, ...
+// variabile che tiene traccia dello stato attuale
+enum States {/*qui dentro ci definisci gli stati*/} state;
+
+void step(){
+    switch(state){
+        case ...
+        case ...
+    }
+}
+
+void loop(){ //quindi alla fine è praticamente uguale al primo assignment
+    step();
+}
+```
+
+#### Esempio Button-Led
+
+> [!IMPORTANT]
+> Ti chiederà di disegnarla al colloquio
+
+Questa è una macchina a stati finiti con 2 soli stati.
+![](./buttonledFSM.png)
+```cpp
+enum States {LightOn, LightOff} state;
+
+void setup(){
+    state = LightOff;
+}
+
+void step(){
+    switch(state){
+        case LightOff:
+            if(button.isPressed()){ // Guardia
+                light.switchOn();   // Azione
+                state = LightOn;    // Cambio stato
+            }
+        case LightOn:
+            if(!button.isPressed()){
+                light.switchOff();
+                state = LightOff;
+            }
+    }
+}
+
+void loop(){
+    step();
+}
+```
+
+> [!NOTE]
+> La cosa bella è che quando fai il grafico della FSM poi l'implementazione è quasi automatica!
+> Per il secondo assignment dobbiamo disegnarla.
+> Quando poi ci metteremo a scrivere il codice, può essere che dovremo tornare indietro al progetto e aggiornarla...
+
+> [!NOTE]
+> Di solito le FSM si usano per programmare un sistema che idealmente va avanti all'infinito, non termina, non è una turing machine!
+> Infatti c'è anche l'elemento del tempo che per noi è importante, invece per una Turing Machine è irrilevante.
+
+Invece che uno switch puoi usare il `pattern State` che è un po' più carino:
+![State Pattern](./statepattern.png)
+
+### Extended FSM
+
+Ah vabbé, usi le variabili come in ingegneria del software.
+Invece che avere un casino di stati, li riassumi tutti utilizzando una variabile.
+Nell'esempio del parcheggio di prima, non crei N stati per ogni valore possibile di count, mantieni il suo valore in una variabile e modifichi quello (non cambi stato per modificarlo).
+
+> [!NOTE]
+> La Moore e la Mealy machine sono due modi equivalenti di disegnare il grafico di una FSM:
+> Moore scrive l'azione dentro al riquadro dello stato, Mealy invece sulla freccia.
+
+## Time Triggered FSM
+
+Faremo queste per il secondo assignment!
+Il sistema che dovremo progettare è composto da più Time triggered FSM (non solo una!).
+
+Ricorda: faccio il check delle guardie periodicamente.
+Quindi possiamo usare i Timer.
+
+LA DOMANDA È: [CHE PERIODO SCELGO]??
+Se ne scegliessi uno troppo grande rischio di perdere eventi...
+Se troppo corto invece potrei metterci troppo a eseguire step() e quindi potrei perdere un 'tick'.
+Devo sceglierne il più grande valore possibile che mi garantisca di non perdere nessun evento però (cioè il sistema funziona correttamente).
+
+Devo calcolare il MEST!
+Minimum Event Separation Time -> `MEST`.
+Devo fare un sample più velocemente del minimo tempo che separa due eventi.
+Pensa alla pressione di un button, gli eventi sono pressione e rilascio del bottone, devo accorgermi di quando è HIGH.
+Se il periodo tra i miei sample è meno del MEST (in questo caso il tempo minimo che ci metto a premere e rilasciare il button, il tempo in cui si trova ad HIGH quindi) allora me ne accorgo sicuramente.
+Nel secondo assignment ce lo da lui (lo ha trovato empiricamente).
+
+È ovvio che più piccolo è il tuo periodo, più responsive è il tuo sistema, c'è meno `latenza`.
+
+
