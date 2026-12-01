@@ -70,7 +70,7 @@ void deepSleep(){
     // Disattiva led e display
     digitalWrite(LED_R1_PIN, LOW);
     digitalWrite(LED_R2_PIN, LOW);
-    turnOffDisplay(); // TODO: guarda se si spegne anche senza fare niente, solo entrando in sleep mode
+    turnOffDisplay();
 
     // Entra nello stato di sleep, addormenta la CPU
     set_sleep_mode(SLEEP_MODE_PWR_DOWN);
@@ -111,7 +111,7 @@ void setDifficulty(){
   sprintf(buffer, "Level: %d", selectedDifficulty);
   displayMessage(buffer, 0, 1);
 
-  // Dopo 5 secondi, la difficoltà viene confermata e parte la partita
+  // Trascorso MAX_TIME_IN_DIFFICULTY_SELECT_STATE, a difficoltà viene confermata e parte la partita
   if (millis() - difficultyEntryTime >= MAX_TIME_IN_DIFFICULTY_SELECT_STATE) {
     Serial.print("Difficolta' confermata automaticamente: ");
     Serial.println(selectedDifficulty);
@@ -174,11 +174,13 @@ void gameRound() {
 
   // Penalizzazione per pressione anticipata
   if(millis() - roundEntryTime < roundRandomWaitTime){
+    // rounderrorOccured è un flag che serve per registrare una sola penalità alla volta
     if (!roundErrorOccurred) {
       if(isButtonPressed(0)) {
+        /* pPenalized serve per capire chi dei due giocatori ha sbagliato e quindi applicare la penalità in round result
+        al giocatore corrispondente */
         p1Penalized = true;
         roundErrorOccurred = true;
-        p1score--;
         Serial.println("P1 ha premuto troppo presto!");
         changeState(ROUND_RESULT);
         return;
@@ -186,7 +188,6 @@ void gameRound() {
       if(isButtonPressed(1)) {
         p2Penalized = true;
         roundErrorOccurred = true;
-        p2score--;
         Serial.println("P2 ha premuto troppo presto!");
         changeState(ROUND_RESULT);
         return;
@@ -205,7 +206,6 @@ void gameRound() {
       if(p1clicks > randomNum && !roundErrorOccurred) {
         p1Penalized = true;
         roundErrorOccurred = true;
-        p1score--;
         Serial.println("P1 ha cliccato troppe volte!");
         resetInput();
         changeState(ROUND_RESULT);
@@ -224,7 +224,6 @@ void gameRound() {
     if(p2clicks > randomNum && !roundErrorOccurred) {
       p2Penalized = true;
       roundErrorOccurred = true;
-      p2score--;
       Serial.println("P2 ha cliccato troppe volte!");
       resetInput();
       changeState(ROUND_RESULT);
@@ -253,11 +252,13 @@ void roundResult(){
     
     // Check se qualcuno perde
     if(p1Penalized){
+      p1score--;
       Serial.println("P1 penalizzato!");
       displayMessage("P1 penalty!", 0, 0);
       digitalWrite(LED_R1_PIN, HIGH); 
     } 
     else if(p2Penalized){
+      p2score--;
       Serial.println("P2 penalizzato!");
       displayMessage("P2 penalty!", 0, 0);
       digitalWrite(LED_R2_PIN, HIGH); 
