@@ -29,6 +29,6 @@
   
 Accorgimenti  
   
-1.  Dividere i parametri per tipologia: tempi, stati (del gioco), difficoltà, variabile che decremento il tempo  
+1. Dividere i parametri per tipologia: tempi, stati (del gioco), difficoltà, variabile che decremento il tempo  
 2. Gestire la “concorrenza?”  
 3. Si passa al round successivo sia che si indovina che si scazza  
