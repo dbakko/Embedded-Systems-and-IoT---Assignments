@@ -21,6 +21,16 @@ Synchronous state machine
 3. *PRE-ALARM* : Dopo che il [RADAR] ha identificato un oggetto tra la distanze D1 e D2 -> la velocità di scansione aumenta e diventa S2 -> il led [ALARM] viene acceso. Il sistema esce da questa fase se non viene identificato nessun oggetto oltre la distanza D2.   
 4. *ALARM* : Dopo che un oggetto viene rilevato ad una distanza minore di D1 -> led [ALARM] blink a una certa frequenza -> posizione del [RADAR] guidata manualmente tramite [POT]. Si esce da questo stato e si torna in *WORKING* solo dopo aver premnuto il bottone [RESET] -> posizione del [RADAR] resettata (in realtà avviene già ogni volta che si entra nel WORKING_STATE). 
 
+**UTILITA'**
+
+Codice per pilotare il servo tramite potenziometro (fa un semplice map):
+https://docs.arduino.cc/learn/electronics/servo-motors/
+
+Sembra che le uniche lab activities di cui abbiamo bisogno sono la #7 e la 8#, ho messo gli esempi più significativi che
+"ricicleremo"
+
+
+
 **DUBBI**
 
 - In che senso la parte del CSU di controllo è opzionale? Ma perchè senza la parte opzionale direi che fa solo da lettura dello stato del radar e le sue info. **DA CHIEDERE AL PROF**
