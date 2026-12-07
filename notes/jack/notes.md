@@ -946,4 +946,13 @@ Nel secondo assignment ce lo da lui (lo ha trovato empiricamente).
 
 È ovvio che più piccolo è il tuo periodo, più responsive è il tuo sistema, c'è meno `latenza`.
 
+Per vedere trovare il MEST devi considerare quali sono gli input
+
+---
+
+# Lab 4 novembre
+
+Comunicazione seriale con PC (in java).
+Useremo la comunicazione seriale `asincrona` (invece I²C e SPI erano sincroni)
+Ci sono 2 librerie in java per fare sta roba: Java Simple Serial Connector (JSSC) e RxTx. Noi usiamo JSSC.
 
