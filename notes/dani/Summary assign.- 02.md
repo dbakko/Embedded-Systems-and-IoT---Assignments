@@ -11,6 +11,7 @@ Synchronous state machine
 - Resistenze (per i led) 
 - Sensore temperatura TMP36
 - Motore servo
+- Condensatore da 100 uF
 - Sensore distanza (audio)
   
 **STATI**  

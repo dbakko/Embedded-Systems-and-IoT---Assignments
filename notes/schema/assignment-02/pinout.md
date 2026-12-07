@@ -14,9 +14,13 @@ TRIG -> 12
 VCC -> +
 GND -> -
 
+**ELECTROLITIC CAPACITOR 100uF**
+VCC -> +
+GND -> -
+
 **BUTTONS** 
-BTN4 (yellow) -> D2 (pull-down 10 kΩ to GND)
-BTN3 (blue) -> D3 (pull-down 10 kΩ to GND)
+BTN1 (yellow) -> D2 (pull-down 10 kΩ to GND)
+BTN2 (blue) -> D3 (pull-down 10 kΩ to GND)
 
 **POTENTIOMETER**
 SIG -> A0
