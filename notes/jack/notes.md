@@ -955,4 +955,161 @@ Per vedere trovare il MEST devi considerare quali sono gli input
 Comunicazione seriale con PC (in java).
 Useremo la comunicazione seriale `asincrona` (invece I²C e SPI erano sincroni)
 Ci sono 2 librerie in java per fare sta roba: Java Simple Serial Connector (JSSC) e RxTx. Noi usiamo JSSC.
+> [!NOTE]
+> Il problema con l'implementazione di queste librerie serve la comunicazione del sistema operativo per accedere alle porte seriali...
+> Infatti in RxTx devi installare anche un driver per il sistema operativo prima di potere utilizzare la libreria.
+> JSSC invece non richiede una libreria per il sistema operativo.
 
+Quindi devi aggiungere JSSC al classpath prima di runnare l'applicazione java su pc.
+
+#### Esempio programma java su pc
+
+```java
+public class TestRemoteBlinking {
+	public static void main(String[] args) throws Exception {
+		SerialCommChannel channel = new SerialCommChannel(args[0],9600); // nome della porta dove c'e' arduino e baud rate
+		// SerialCommChannel channel = new SerialCommChannel("/dev/tty.usbmodem112401",9600);
+		
+		/* Waiting Arduino rebooting */
+		System.out.println("Waiting Arduino for rebooting...");
+		Thread.sleep(4000);
+		System.out.println("Ready.");
+		
+		while (true){
+			channel.sendMsg("1");              // receiveMsg() e' una funzione (l'ha fatta lui) per ricevere dati sulla linea seriale, aspetto la risposta di arduino, BLOCCANTE.
+			String msg = channel.receiveMsg(); // Sotto e' basata su una queue e un EventListener che in un thread parallelo costruiscono messaggi in forma di stringhe,
+                                               // leggendo byte (caratteri) fino a trovare \n. Nella porta seriale devi specificare
+			System.out.println(msg);           // un listener che viene chiamato quando si verifica un nuovo evento sulla serial line. Per esempio se c'e' un nuovo byte pronto
+			Thread.sleep(500);                 // nella porta seriale viene chiamato questo listener, e tu implementando il metodo dell'interfaccia del listener serialEvent()
+                                               // decidi cosa fare con quei byte. In questo caso lui ha fatto che costruisci una stringa fino ad incontrare \n e la metti in queue.
+                                               // BTW: la queue e' una BlockingQueue per renderla thread safe, quindi facendo receiveMsg() sotto si invoca queue.take() che blocca
+                                               // finche' non c'e' un messaggio pronto nella queue da leggere.
+		
+			channel.sendMsg("0"); // sendMsg() prende la stringa e la converte in un byteArray, infatti il metodo che alla fine si usa per mandare il messaggio e' writeBytes()
+			msg = channel.receiveMsg();             // BTW: quando chiami writeBytes() devi farlo dentro a synchronized perche' altrimenti non sarebbe thread safe
+			System.out.println(msg);                // (qualcun altro potrebbe scrivere nella linea seriale contemporaneamente)
+			Thread.sleep(500);
+		}
+	}
+}
+```
+
+Lato arduino avrai qualcosa del genere:
+```cpp
+#include "Led.h"
+#include "MsgService.h" // usa questa classe per gestire i messaggi lato arduino (sotto sfrutta la classe Serial che abbiamo sempre visto)
+                        // Per crearla ha dovuto anche fare l'override del metodo serialEvent() che viene chiamato ogni volta che qualcuno manda qualche dato nella linea seriale.
+#define LED_PIN 13      // serialEvent() l'ha riscritta mettendoci un while(Serial.available) che costruisce messaggi separandoli quando incontra \n.
+
+Light* led;
+char data;
+
+void setup(){
+  led = new Led(LED_PIN);
+  MsgService.init();
+}
+
+void loop(){
+  if (MsgService.isMsgAvailable()){
+    Msg* msg = MsgService.receiveMsg(); // Qui ovviamente non e' bloccante, non abbiamo un sistema operativo...
+    if (msg->getContent() == "1"){
+       led->switchOn();
+       MsgService.sendMsg("LED ON");
+     } else if (msg->getContent() == "0"){
+       led->switchOff();
+       MsgService.sendMsg("LED OFF");
+     } 
+    /* NOT TO FORGET: msg deallocation */
+    delete msg;
+  }
+};
+```
+
+# Lezione 5 Novembre
+
+## Task Based Architectures
+
+Il fatto e' che l'arduino nello stesso tempo che sta muovendo un servo motor potrebbe anche dover azionare un LED...
+Pensa come se avessi 2 processi che devono fare cose diverse allo stesso tempo.
+Se avesse un sistema operativo lo scheduler farebbe alternare questi due processi che verrebbero quindi eseguiti in "parallelo".
+
+A livello di FSM cio' significa che avrai diverse FSM che sono eseguite in parallelo (meglio dire `concorrenti`).
+A 1 FSM corrisponde logicamente un thread, se ho piu' FSM ho piu' thread.
+Le diverse FSM (i diversi thread) possono comunicare tramite variabili condivise.
+In arduino come ca*** facciamo?
+
+CI FAREMO UN PICCOLO SCHEDULER!
+
+#### Esempio Led-Show
+
+Ho un sistema embedded con 4 led: L1 blinka ogni 500ms; L2, L3 e L4 vengono accesi (e spenti) in sequenza con intervallo 500ms.
+Potresti modellare questo sistema con 1 FSM... pero' se lo fai con 2 FSM e' molto piu' semplice!
+
+Quindi la prima FSM e' semplicissima con solo 2 stati, ledOn e ledOff;
+La seconda FSM invece ha 3 stati on1, on2, on3;
+Tutto molto piu' semplice, pensa se dovevi fare tutto con una unica FSM...
+
+> [!NOTE]
+> E poi avendo tante task modulari e' anche molto piu' semplice fare testing.
+> Prima fai il test sulla task isolata e poi la integri con il resto del sistema.
+
+### Come implementarle?
+
+Creiamo la classe `Task`:
+* Una task ha un metodo `init()` che chiami una sola volta per inizializzarla.
+* Poi ha un metodo `tick()` che chiami periodicamente ogni tempo t (corrisponde allo "step" delle FSM (unita' di tempo)), e' il comportamento.
+
+Ogni task concreta la crei estendento la classe base Task.
+
+Quindi nell'esempio di prima estendo 2 volte Task e creo una BlinkTask e una ThreeLedsTask per esempio.
+Quindi ogni task poi ha i suoi stati eccetera.
+
+> [!NOTE]
+> se volessi fare comunicare queste 2 task userei uno shared object
+> Btw ci serviranno Shared Objects per il secondo assignment
+
+```cpp
+Timer timer;
+BlinkTask blinkTask(1);
+ThreeLedsTask threeLedsTask(2, 3, 4);
+
+void setup(){
+    blinkTask.init();
+    threeLedsTask.init();
+    timer.setUpPeriod(500);
+}
+void loop(){
+    timer.waitForNextTick();
+    blinkTask.tick();
+    threeLedsTask.tick();
+} // e il gioco e' fatto!
+```
+
+> [!WARNING]
+> Ok ma in questo caso e' facile perche' entrambe le task hanno lo stesso periodo di 500ms... come fai se e' diverso?
+> Se ho una task di input il MEST e' particolarmente breve (devo fare check molto di frequente).
+
+Soluzione: `ogni task deve avere il SUO periodo`, ci serve uno `SCHEDULER` (seppur semplice)
+
+### Ecco lo scheduler
+
+Faremo un `cooperative` scheduler (non decide lo scheduler se bloccare un processo, e' passivo)), le task cedono il loro turno in esecuzione nella cpu ad un'altra task.
+
+> [!NOTE]
+> Gli scheduler preemptive sono attivi, possono bloccare i processi anche quando non hanno finito (tipo con timer), ad esempio round robin.
+
+> [!IMPORTANT]
+> Anche lo scheduler ha un `periodo` che e' il tempo ogni quale viene invocato per scegliere la task che deve essere eseguita.
+
+Ad esempio, se ho 2 task, una con periodo 20ms e l'altra con periodo 30ms, lo scheduler deve mandarle in esecuzione 1 volta ogni 20ms per la prima e una volta ogni 30ms per la seconda.
+> [!WARNING]
+> Nei periodi multipli di 20 e 30 (come 60, 120, ...) devo eseguire entrambe le task!
+> Questo potrebbe provocare una `Exception Overrun`, ossia non hai abbastanza tempo per completare il tick di tutte le task e il periodo dello scheduler e' gia' finito.
+Il periodo dello scheduler in questo caso deve essere 10ms logicamente, il greatest common divisor tra 20 e 30.
+
+Come e' fatto?
+* Lo scheduler avra' un metodo `init(int period)` in cui specifichi il periodo;
+* metodo `addTask(Task *task)` per aggiungere una nuova task da essere schedulizzata;
+* metodo `schedule()` che e' come il metodo tick delle task che viene chiamato ogni periodo (GCD delle task).
+
+Continua da minuto 42
